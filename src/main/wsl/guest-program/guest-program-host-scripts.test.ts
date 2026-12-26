@@ -13,12 +13,16 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  endGuestHistoryTaskScript,
+  endGuestClaimedTaskScript,
   guestHelpersInstallScript,
-  guestHistoryTaskScript
+  guestClaimedTaskScript
 } from './guest-program-host-scripts'
+import { startGuestTask } from './guest-program-task'
+
+vi.mock('../../bun-runtime/linux-server-selection', () => ({ guestHelpersSelection: () => 'on' }))
+vi.mock('./guest-program-delivery', () => ({ findGuestHelpers: async () => helpers }))
 
 const homes: string[] = []
 afterEach(() => homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })))
@@ -28,6 +32,14 @@ const program = Buffer.from(
   '#!/bin/sh\necho ran >> "$HOME/ran"\necho "1.2.3 linux-x64-glibc"\n'.padEnd(4096, '#')
 )
 const sha256 = createHash('sha256').update(program).digest('hex')
+
+const helpers = {
+  appVersion: '1.2.3',
+  packedBytes: 1,
+  unpackedBytes: 1,
+  unpackedSha256: sha256,
+  path: ''
+}
 
 function install(stdin: Buffer) {
   const home = mkdtempSync(join(tmpdir(), "guest hö'me $x "))
@@ -86,20 +98,14 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
     writeFileSync(join(home, 'codex-history'), taskScript)
     const run = {
       homeDir: '.orca-wsl/guest-helpers',
-      file: {
-        appVersion: '1.2.3',
-        packedBytes: 1,
-        unpackedBytes: 1,
-        unpackedSha256: sha256,
-        path: ''
-      },
+      file: helpers,
       task: 'codex-history' as const,
       token: 'aa-bb'
     }
     const options = { cwd: home, env: { ...process.env, HOME: home } }
     return {
-      start: () => spawn('sh', ['-c', guestHistoryTaskScript(run), 'sh', 'share'], options),
-      end: () => spawnSync('sh', ['-c', endGuestHistoryTaskScript(run)], options).status,
+      start: () => spawn('sh', ['-c', guestClaimedTaskScript(run), 'sh', 'share'], options),
+      end: () => spawnSync('sh', ['-c', endGuestClaimedTaskScript(run)], options).status,
       ran: () => existsSync(join(home, 'ran'))
     }
   }
@@ -128,3 +134,38 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
     expect(await closed).toBe('SIGKILL')
   })
 })
+
+// Node would send the user's request to the model a second time.
+describe.skipIf(process.platform === 'win32')(
+  'OpenCode text whose wsl.exe ended without output',
+  () => {
+    it.each([
+      ['repeats it when the task never began', false, 'untouched'],
+      ['does not repeat it when the task began', true, 'finished']
+    ])('%s', async (_case, begins, outcome) => {
+      const home = mkdtempSync(join(tmpdir(), 'guest-text-'))
+      homes.push(home)
+      const folder = join(home, '.orca-wsl/guest-helpers')
+      mkdirSync(folder, { recursive: true })
+      const mark = 'ln -s 1 "$ORCA_GUEST_RUN_CLAIM.began"'
+      const program = join(folder, `${NAME}-${sha256.slice(0, 16)}`)
+      writeFileSync(program, `#!/bin/sh\n${mark}\n`, { mode: 0o755 })
+      const options = { cwd: home, env: { ...process.env, HOME: home } }
+      const launch = await startGuestTask(
+        {
+          key: home,
+          kind: 'wsl',
+          homeDir: '.orca-wsl/guest-helpers',
+          run: async (script) => spawn('sh', ['-c', script], options),
+          mayRun: async () => true
+        },
+        'opencode-text-task'
+      )
+      const attempt = launch?.attempt(() => {})
+      if (begins) {
+        spawnSync('sh', ['-c', attempt?.script ?? ''], options)
+      }
+      expect(await attempt?.end({ code: 1, ok: false })).toBe(outcome)
+    })
+  }
+)

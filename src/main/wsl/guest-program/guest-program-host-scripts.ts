@@ -5,8 +5,8 @@ import {
   GUEST_RUN_CLAIM_ENV,
   GUEST_RUN_REFUSED_EXIT_CODE,
   guestHelpersIdentity,
+  type GuestClaimedTaskName,
   type GuestHelperName,
-  type GuestHistoryTaskName,
   type GuestTaskName
 } from '../../../shared/runtime/guest-program'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
@@ -99,10 +99,10 @@ export function endGuestTaskScript(homeDir: string, file: GuestHelpersFile, pid:
 const claimPath = (token: string): string => `c="$d/.run.${token}"`
 
 /** Like `guestTaskScript`, but only while nobody else took this run's claim: a symlink to its pid. */
-export function guestHistoryTaskScript(options: {
+export function guestClaimedTaskScript(options: {
   homeDir: string
   file: GuestHelpersFile
-  task: GuestHistoryTaskName
+  task: GuestClaimedTaskName
   token: string
 }): string {
   return [
@@ -124,10 +124,10 @@ export const GUEST_RUN_NEVER_BEGAN = 0
 export const GUEST_RUN_ENDED = 3
 
 /** Ends the run of `token`, or keeps one that has not started yet from starting. Any other exit code proves nothing. */
-export function endGuestHistoryTaskScript(options: {
+export function endGuestClaimedTaskScript(options: {
   homeDir: string
   file: GuestHelpersFile
-  task: GuestHistoryTaskName
+  task: GuestClaimedTaskName
   token: string
 }): string {
   const { token, task } = options

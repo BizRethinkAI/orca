@@ -23,6 +23,13 @@ export function isGuestHistoryTask(task: GuestTaskName): task is GuestHistoryTas
   return GUEST_HISTORY_TASK_NAMES.some((name) => name === task)
 }
 
+/** Tasks whose repeat costs something, such as a second model request; their claim says whether one began. */
+export type GuestClaimedTaskName = GuestHistoryTaskName | 'opencode-text-task'
+
+export function isGuestClaimedTask(task: GuestTaskName): task is GuestClaimedTaskName {
+  return task === 'opencode-text-task' || isGuestHistoryTask(task)
+}
+
 /** Answers database requests on stdin; `opencode-reader-check` proves first that it works on a host. */
 export const GUEST_READER_NAME = 'opencode-sqlite-reader'
 
@@ -50,7 +57,7 @@ export type GuestHelpersSwitch = (typeof GUEST_HELPER_SWITCHES)[GuestHelperName]
 /** Printed by the program right before a task's own code: from here on it may have changed something. */
 export const GUEST_TASK_RUNNING = 'ORCA-GUEST-TASK-RUNNING'
 
-/** Names a history run's claim file; the program adds this suffix right before the task's own code. */
+/** Names a claimed run's file; the program adds this suffix right before the task's own code. */
 export const GUEST_RUN_CLAIM_ENV = 'ORCA_GUEST_RUN_CLAIM'
 export const GUEST_RUN_BEGAN_SUFFIX = '.began'
 /** The run could not take or mark its claim, so its own code never ran. */
