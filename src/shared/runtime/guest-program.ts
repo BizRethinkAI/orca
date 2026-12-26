@@ -24,10 +24,11 @@ export function isGuestHistoryTask(task: GuestTaskName): task is GuestHistoryTas
 }
 
 /** Tasks whose repeat costs something, such as a second model request; their claim says whether one began. */
-export type GuestClaimedTaskName = GuestHistoryTaskName | 'opencode-text-task'
+export const GUEST_CLAIMED_TASK_NAMES = [...GUEST_HISTORY_TASK_NAMES, 'opencode-text-task'] as const
+export type GuestClaimedTaskName = (typeof GUEST_CLAIMED_TASK_NAMES)[number]
 
 export function isGuestClaimedTask(task: GuestTaskName): task is GuestClaimedTaskName {
-  return task === 'opencode-text-task' || isGuestHistoryTask(task)
+  return GUEST_CLAIMED_TASK_NAMES.some((name) => name === task)
 }
 
 /** Answers database requests on stdin; `opencode-reader-check` proves first that it works on a host. */
